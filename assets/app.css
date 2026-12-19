@@ -865,3 +865,7 @@ body.vocab.dark .bookbar{background:rgba(255,255,255,.06);border-color:rgba(255,
 body.vocab.dark .btab{color:#8a94b4}
 body.vocab.dark .btab:hover{color:#c7d2fe}
 body.vocab.dark .btab.on{background:#262b52;color:#a5b4fc;box-shadow:none}
+
+/* 二次确认按钮（重置 / 重练）：不依赖原生 confirm，内嵌浏览器也可用 */
+.btn.armed{background:#fff1f3;border-color:#fecdd3;color:#be123c}
+body.vocab.dark .btn.armed{background:#2a151b;border-color:rgba(251,113,133,.35);color:#fb8ea3}

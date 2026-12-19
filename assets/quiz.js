@@ -186,6 +186,7 @@ function refreshStats(){
 }
 
 /* 错题本模式下的「重练全部错题」入口：只清错题记录，不影响其他进度 */
+let retryArm = 0;
 function syncRetryAll(){
   const wrongN = Object.keys(state.wrongSet || {}).length;
   const show = state.mode === 'wrong' && wrongN > 0;
@@ -203,7 +204,14 @@ function syncRetryAll(){
     btn.addEventListener('click', () => {
       const n = Object.keys(state.wrongSet || {}).length;
       if(!n) return;
-      if(!confirm('把这 ' + n + ' 道错题的记录清掉，重新做一遍？其他题的进度不受影响。')) return;
+      /* 原生 confirm 在内嵌浏览器 / 部分手机 WebView 里会被拦，改成「再点一次」二次确认 */
+      if(Date.now() - retryArm > 3000){
+        retryArm = Date.now();
+        btn.textContent = '再点一次确认重练（' + n + '）';
+        toast(true, '再点一次，清空这 ' + n + ' 道错题的记录');
+        return;
+      }
+      retryArm = 0;
       Object.keys(state.wrongSet).forEach(k => { delete state.rec[k]; });
       state.wrongSet = {};
       save(); buildList(); renderAll();
@@ -216,7 +224,7 @@ function syncRetryAll(){
     const bar = document.getElementById('stat');
     if(bar) bar.appendChild(btn);
   }
-  btn.textContent = '重练全部错题（' + wrongN + '）';
+  btn.textContent = (Date.now() - retryArm <= 3000 ? '再点一次确认重练（' : '重练全部错题（') + wrongN + '）';
 }
 const CHIP_LABEL = new Proxy({}, { get: (o, k) => QT.meta(k).chip || k });
 
@@ -689,8 +697,27 @@ $('#btnWrong').onclick = () => {
   state.mode = 'wrong'; if(!window.__OC_BLOCKED){ renderChips(); buildList(); renderAll(); } save();
   window.scrollTo({top:0});
 };
+let resetArm = 0;
 $('#btnReset').onclick = () => {
-  if(!confirm('确定清空所有答题记录，重新开始吗？')) return;
+  const btn = $('#btnReset');
+  /* 不用原生 confirm：内嵌浏览器 / WebView 会直接拦掉，表现为「点了没反应」 */
+  if(Date.now() - resetArm > 3000){
+    resetArm = Date.now();
+    btn.textContent = '再点一次确认';
+    btn.classList.add('armed');
+    toast(true, '再点一次「确认」清空全部答题记录');
+    setTimeout(() => {
+      if(resetArm && Date.now() - resetArm >= 3000){
+        resetArm = 0;
+        btn.textContent = '重置';
+        btn.classList.remove('armed');
+      }
+    }, 3100);
+    return;
+  }
+  resetArm = 0;
+  btn.textContent = '重置';
+  btn.classList.remove('armed');
   state.rec = {}; state.wrongSet = {}; state.open = {}; state.mode = 'all';
   if(!window.__OC_BLOCKED){ renderChips(); buildList(); renderAll(); } save();
   window.scrollTo({top:0});
