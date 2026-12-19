@@ -40,6 +40,19 @@
     quietOn: ['那我先眯一会儿，有事再叫我。']
   };
 
+  /* DSP 课程专属台词：当前课程为「数字信号处理」时，答对/答错/连击换成 DSP 梗 */
+  const LINES_DSP = {
+    ok: ['稳，DTFT 都没你稳。', '对了！这题已经被你收敛了。', '可以，卷积都没把你卷走。', '嗯，巴特沃斯为你点头。', '这题拿下，ROC 都包含它了。'],
+    bad: ['错一次，长一分；ROC 画偏了吧？', '别慌，先看解析，Z 变换会回来的。', '这题没蒙对，鱼尾巴都拍出水花了。', '唔……频谱混叠了，重新对齐一下。'],
+    combo3: ['三连对！鱼尾巴翘成单位圆了。', '三连！这手速，FFT 都得加班。'],
+    combo5: ['五连对！巴特沃斯听了都无波纹。', '五连！鱼要游去给你递草稿纸了。'],
+    combo10: ['十连超神！大肥鱼的头都快变成单位圆了！', '十连！频谱都被你清得干干净净！']
+  };
+  function curLines() {
+    var c = window.OC && window.OC.course;
+    return (c && c.id === 'dsp') ? LINES_DSP : LINES;
+  }
+
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
   let quiet = !!read(KEY_QUIET, false);
@@ -170,11 +183,12 @@
       if (quiet) return;
       combo++;
       anim('fish-jump', 1600);
-      if (combo === 10) say(pick(LINES.combo10), 'super');
-      else if (combo === 5) say(pick(LINES.combo5), 'combo');
-      else if (combo === 3) say(pick(LINES.combo3), 'combo');
-      else if (combo < 3) say(pick(LINES.ok), 'happy');
-      else say(pick(LINES.ok), 'happy');
+      const L = curLines();
+      if (combo === 10) say(pick(L.combo10), 'super');
+      else if (combo === 5) say(pick(L.combo5), 'combo');
+      else if (combo === 3) say(pick(L.combo3), 'combo');
+      else if (combo < 3) say(pick(L.ok), 'happy');
+      else say(pick(L.ok), 'happy');
       resetIdle();
     },
 
@@ -183,7 +197,7 @@
       if (quiet) return;
       combo = 0;
       anim('fish-shake', 620);
-      say(pick(LINES.bad), 'angry');
+      say(pick(curLines().bad), 'angry');
       resetIdle();
     },
 
