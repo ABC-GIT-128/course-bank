@@ -869,3 +869,22 @@ body.vocab.dark .btab.on{background:#262b52;color:#a5b4fc;box-shadow:none}
 /* 二次确认按钮（重置 / 重练）：不依赖原生 confirm，内嵌浏览器也可用 */
 .btn.armed{background:#fff1f3;border-color:#fecdd3;color:#be123c}
 body.vocab.dark .btn.armed{background:#2a151b;border-color:rgba(251,113,133,.35);color:#fb8ea3}
+
+/* ================= 刷题页课程内搜索 ================= */
+.qsearch{position:relative;margin-top:8px}
+.qsearch input{width:100%;box-sizing:border-box;border:1px solid var(--line);background:#fff;
+  color:#1b2130;border-radius:10px;padding:7px 34px 7px 12px;font-size:13px;font-family:inherit;line-height:1.5;
+  -webkit-appearance:none;appearance:none}
+.qsearch input::placeholder{color:#9aa3b5}
+.qsearch input:focus{outline:none;border-color:#a5b4fc;box-shadow:0 0 0 3px rgba(99,102,241,.14)}
+.qsearch input::-webkit-search-cancel-button,.qsearch input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+#qclear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:none;
+  border-radius:50%;background:#eef0f6;color:#5b6472;font-size:16px;line-height:1;cursor:pointer;font-family:inherit}
+#qclear:hover{background:#e2e5ee;color:#1b2130}
+@media(max-width:600px){ .qsearch input{font-size:16px;padding:8px 36px 8px 12px} }
+
+/* 公式上下标排版：字号略小、不撑高行距；长公式可断行 */
+#list sub,#list sup{font-size:.72em;line-height:0;position:relative;vertical-align:baseline}
+#list sup{top:-.45em}
+#list sub{bottom:-.22em}
+.qtext{overflow-wrap:anywhere}

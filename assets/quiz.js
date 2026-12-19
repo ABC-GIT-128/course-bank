@@ -31,6 +31,7 @@ const BANK = window.OC.questions.filter(function (q) {
   }
   if(st === 'hidden' && list){
     window.__OC_BLOCKED = true;
+    const qs = document.getElementById('qsearchWrap'); if(qs) qs.style.display = 'none';
     list.innerHTML = '<div class="empty">本课程已下架' + (ov && ov.reason ? '（' + esc(ov.reason) + '）' : '') +
       '<br><a href="index.html">返回全部课程</a></div>';
   }
@@ -39,9 +40,11 @@ const BANK = window.OC.questions.filter(function (q) {
 
 /* ============================ 状态 ============================ */
 const LS = 'oc_' + COURSE.id;   // 每门课独立存储，互不干扰
-const state = { mode:'all', kind:'all', doc:'all', year:'all', shuffled:false, seed:1, list:[], rec:{}, wrongSet:{}, open:{} };
+const state = { mode:'all', kind:'all', doc:'all', year:'all', q:'', shuffled:false, seed:1, list:[], rec:{}, wrongSet:{}, open:{} };
 const byId = {};
 BANK.forEach(q => byId[q.id] = q);
+/* 未提交的作答草稿（搜索/切筛选会重绘卡片，先把输入框里的内容存下来） */
+let drafts = {};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -147,8 +150,37 @@ function scopedList(){
   });
 }
 
+/* ---------- 课程内搜索（题干 / 选项 / 解析 / 知识点 / 答案） ---------- */
+const HAY = new Map();
+function plainText(s){
+  return String(s == null ? '' : s)
+    .replace(/<\/(?:p|div|li|tr|h[1-6])>|<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+function hayOf(q){
+  let h = HAY.get(q.id);
+  if(h != null) return h;
+  h = plainText([
+    q.q, (q.opts || []).join(' '), q.ansText, (q.points || []).join(' '),
+    (q.sol || []).join(' '), (q.kw || []).map(g => g.join(' ')).join(' '),
+    (q.blanks || []).map(b => b.join(' ')).join(' '), q.exp, q.ref, q.why
+  ].join(' ')).toLowerCase().replace(/\s+/g, '');
+  HAY.set(q.id, h);
+  return h;
+}
+function termsOf(s){ return String(s || '').toLowerCase().split(/[\s\u3000]+/).filter(Boolean); }
+function hitQuery(q){
+  const terms = termsOf(state.q);
+  if(!terms.length) return true;
+  const h = hayOf(q);
+  return terms.every(t => h.indexOf(t) >= 0);
+}
+function filteredScope(){ return scopedList().filter(hitQuery); }
+
 function buildList(){
-  let arr = scopedList();
+  let arr = filteredScope();
   if(state.mode === 'wrong') arr = arr.filter(q => state.wrongSet[q.id]);
   else if(state.mode === 'ppt') arr = arr.filter(q => q.src === 'ppt');
   else if(state.mode === 'key') arr = arr.filter(q => q.src === 'key');
@@ -290,11 +322,12 @@ function syncScopeChange(){
 }
 
 function renderChips(){
-  const sc = scopedList();
+  const sc = filteredScope();
   const c = {all: sc.length};
   sc.forEach(q => { c[q.type] = (c[q.type] || 0) + 1; });
   const pptN = sc.filter(q => q.src === 'ppt').length;
   const keyN = sc.filter(q => q.src === 'key').length;
+  const wrongN = sc.filter(q => state.wrongSet[q.id]).length;
 
   /* 只列出"当前范围内有题"的题型，避免一排 0 */
   const items = [['all','全部',c.all]];
@@ -302,7 +335,7 @@ function renderChips(){
   /* 用注册表的顺序，新增题型不用改这里 */
   QT.ORDER.forEach(t => { if(c[t]) items.push([t, CHIP_LABEL[t], c[t]]); });
   if(pptN) items.push(['ppt','PPT 专节',pptN]);
-  items.push(['wrong','错题本',Object.keys(state.wrongSet).length]);
+  items.push(['wrong','错题本',wrongN]);
   $('#chips').innerHTML = items.map(([k,l,n]) =>
     '<div class="chip' + (state.mode===k?' on':'') + '" data-m="' + k + '">' + l + '<span class="n">' + n + '</span></div>').join('');
   $('#chips').querySelectorAll('.chip').forEach(el => {
@@ -449,7 +482,8 @@ function cardHTML(q, i){
     h += '<div class="fillrow">';
     q.blanks.forEach((acc, k) => {
       const okk = rec && rec.detail ? rec.detail[k] : null;
-      const val = rec && Array.isArray(rec.user) ? (rec.user[k] || '') : '';
+      const dk = !rec && drafts[q.id] && drafts[q.id].fill ? drafts[q.id].fill[k] : '';
+      const val = rec && Array.isArray(rec.user) ? (rec.user[k] || '') : (dk || '');
       h += '<div class="fillitem"><span class="fillno">第' + (k+1) + '空</span>' +
         '<input class="fillinput ' + (rec ? (okk ? 'ok' : 'bad') : '') + '" data-b="' + k + '" value="' + esc(val) + '"' +
         (rec ? ' readonly' : '') + ' placeholder="填写答案…" autocomplete="off"></div>';
@@ -465,14 +499,15 @@ function cardHTML(q, i){
         Math.max(2, Math.ceil(q.kw.length*.55)) + '/' + q.kw.length + ' 个要点算正确）';
     h += '<div class="hintline">' + hint + '</div>' +
       '<textarea class="big" id="ta-' + q.id + '" placeholder="在这里写下你的答案…"' + (rec ? ' readonly' : '') + '>' +
-      (rec ? esc(rec.user || '') : '') + '</textarea>';
+      (rec ? esc(rec.user || '') : esc((drafts[q.id] && drafts[q.id].text) || '')) + '</textarea>';
   }
 
   if(q.type === 'calc'){
     h += '<div class="hintline">只需填写数值' + (q.unit ? '（单位 ' + esc(q.unit) + '）' : '') +
       '，允许 ' + Math.round((q.tol || .03)*100) + '% 误差</div>' +
       '<input class="numinput" id="ci-' + q.id + '" placeholder="输入计算结果…"' +
-      (rec ? ' readonly value="' + esc(rec.user == null ? '' : rec.user) + '"' : '') + '>';
+      (rec ? ' readonly value="' + esc(rec.user == null ? '' : rec.user) + '"'
+           : (drafts[q.id] && drafts[q.id].num ? ' value="' + esc(drafts[q.id].num) + '"' : '')) + '>';
   }
 
   if(!rec && q.type !== 'choice'){
@@ -507,11 +542,36 @@ function cardHTML(q, i){
   return h;
 }
 
+/* 重绘前把还没提交的填空 / 文本 / 数值输入存下来，避免搜索或切筛选时草稿丢失 */
+function captureDrafts(){
+  const list = $('#list');
+  if(!list) return;
+  list.querySelectorAll('.card').forEach(card => {
+    const id = card.dataset.id;
+    if(!id) return;
+    const fi = [...card.querySelectorAll('.fillinput')];
+    const ta = card.querySelector('textarea');
+    const num = card.querySelector('.numinput');
+    if(fi.length || ta || num){
+      drafts[id] = {
+        fill: fi.map(el => el.value),
+        text: ta ? ta.value : '',
+        num: num ? num.value : ''
+      };
+    }
+  });
+}
+
 function renderAll(){
+  captureDrafts();
   const box = $('#list');
   if(!state.list.length){
-    box.innerHTML = '<div class="empty">这一类暂时没有题目～<br>换个分类试试吧</div>';
-    refreshStats(); return;
+    box.innerHTML = state.q
+      ? '<div class="empty">没有匹配「' + esc(state.q) + '」的题目<br>换个关键词，或点搜索框右侧 × 清空</div>'
+      : '<div class="empty">这一类暂时没有题目～<br>换个分类试试吧</div>';
+    refreshStats();
+    const fab0 = $('#fab'); if(fab0) fab0.classList.toggle('hide', true);
+    return;
   }
   if(state.mode === 'key'){
     const titles = {fill:'一、填空题', term:'二、名词解释', note:'三、待确认'};
@@ -530,6 +590,7 @@ function renderAll(){
     box.innerHTML = state.list.map((q,i) => cardHTML(q,i)).join('');
   }
   refreshStats();
+  const fabEl = $('#fab'); if(fabEl) fabEl.classList.toggle('hide', !state.list.length);
 }
 
 /* ============================ 答题 ============================ */
@@ -553,6 +614,7 @@ function submit(ev, q, payload){
     state.rec[q.id] = {ok, user:payload, detail};
   } else if(q.type === 'essay' || q.type === 'comp' || q.type === 'big'){
     if(!payload.trim()){ toast(false,'先写点内容再提交哦'); return; }
+    delete drafts[q.id];
     state.rec[q.id] = {ok:false, user:payload, pending:true};
     state.open[q.id] = true;
     save();
@@ -568,6 +630,7 @@ function submit(ev, q, payload){
     ok = judgeCalc(q, payload);
     state.rec[q.id] = {ok, user:payload};
   }
+  delete drafts[q.id];
   if(ok) delete state.wrongSet[q.id];
   else { state.wrongSet[q.id] = 1; state.open[q.id] = true; }
   save();
@@ -617,6 +680,7 @@ $('#list').addEventListener('click', e => {
   if(e.target.closest('[data-act="retry"]')){
     delete state.rec[q.id];
     delete state.open[q.id];
+    delete drafts[q.id];
     save();
     const idx = state.list.findIndex(x => x.id === q.id);
     const tmp = document.createElement('div');
@@ -718,7 +782,10 @@ $('#btnReset').onclick = () => {
   resetArm = 0;
   btn.textContent = '重置';
   btn.classList.remove('armed');
-  state.rec = {}; state.wrongSet = {}; state.open = {}; state.mode = 'all';
+  state.rec = {}; state.wrongSet = {}; state.open = {}; state.mode = 'all'; state.q = '';
+  drafts = {};
+  const qsInp = $('#qsearch'); if(qsInp) qsInp.value = '';
+  const qsClr = $('#qclear'); if(qsClr) qsClr.hidden = true;
   if(!window.__OC_BLOCKED){ renderChips(); buildList(); renderAll(); } save();
   window.scrollTo({top:0});
   toast(true, '已重置');
@@ -745,6 +812,7 @@ if(!BANK.length){
     '<br><a href="index.html">返回全部课程</a></div>';
   const sb = document.getElementById('srcbar'); if(sb) sb.style.display = 'none';
   const ch = document.getElementById('chips'); if(ch) ch.style.display = 'none';
+  const qw = document.getElementById('qsearchWrap'); if(qw) qw.style.display = 'none';
   const fab = document.getElementById('fab'); if(fab) fab.style.display = 'none';
   const bar = document.getElementById('bar'); if(bar) bar.style.width = '0%';
   const stat = document.getElementById('stat'); if(stat) stat.textContent = '暂无题目';
@@ -771,6 +839,50 @@ if(!BANK.length){
   });
 })();
 if(state._y) requestAnimationFrame(() => window.scrollTo({top:state._y}));
+
+/* ---------- 课程内搜索 ---------- */
+(function initSearch(){
+  const inp = $('#qsearch'), clr = $('#qclear');
+  if(!inp) return;
+  let composing = false, timer = null;
+  const syncClear = () => { if(clr) clr.hidden = !inp.value; };
+  function apply(){
+    const v = inp.value.trim();
+    syncClear();
+    if(v === state.q) return;
+    state.q = v;
+    renderChips(); buildList(); renderAll();
+  }
+  function clearAll(){
+    inp.value = '';
+    state.q = '';
+    syncClear();
+    renderChips(); buildList(); renderAll();
+  }
+  inp.addEventListener('compositionstart', () => { composing = true; });
+  inp.addEventListener('compositionend', () => {
+    composing = false;
+    clearTimeout(timer);
+    timer = setTimeout(apply, 80);
+  });
+  inp.addEventListener('input', () => {
+    syncClear();
+    if(composing || inp.isComposing) return;   /* 中文输入法拼写中不搜索 */
+    clearTimeout(timer);
+    timer = setTimeout(apply, 160);
+  });
+  inp.addEventListener('search', () => {
+    if(!inp.value){ clearTimeout(timer); clearAll(); }
+  });
+  inp.addEventListener('keydown', e => {
+    if(e.isComposing) return;
+    if(e.key === 'Enter'){ e.preventDefault(); clearTimeout(timer); apply(); }
+    if(e.key === 'Escape'){ e.preventDefault(); clearAll(); }
+  });
+  if(clr) clr.addEventListener('click', () => { clearAll(); inp.focus(); });
+  syncClear();
+})();
+
 let st = null;
 window.addEventListener('scroll', () => {
   clearTimeout(st);

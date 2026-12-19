@@ -16,6 +16,7 @@ body:
       label: 所属课程
       options:
         - 传感器与检测技术（sensor）
+        - 数字信号处理（dsp）
         - 其它（请在下一项填写课程 ID）
     validations:
       required: true

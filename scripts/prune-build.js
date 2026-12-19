@@ -23,6 +23,14 @@ if (!dir || !fs.existsSync(dir)) {
   process.exit(1);
 }
 
+/* 防呆：这个脚本会删 data/<id>.js 与 files/<id>/，绝不能对仓库根目录或磁盘根目录运行 */
+const outDir = path.resolve(dir);
+const repoRoot = path.resolve(__dirname, '..');
+if (outDir === repoRoot || outDir === path.parse(outDir).root) {
+  console.error('✗ 拒绝裁剪：构建目录不能是仓库根目录或磁盘根目录（' + outDir + '）');
+  process.exit(1);
+}
+
 const dataDir = path.join(dir, 'data');
 if (!fs.existsSync(dataDir)) {
   console.error('找不到 ' + dataDir);
@@ -47,11 +55,11 @@ const hiddenCourse = id => (STATUS.courses || {})[id] && STATUS.courses[id].stat
 const hiddenQuestion = id => (STATUS.questions || {})[id] && STATUS.questions[id].status === 'hidden';
 
 /* ---------- 逐个课程文件裁剪 ---------- */
-const files = fs.readdirSync(dataDir).filter(f => f.endsWith('.js') && f !== 'courses.js' && f !== '_status.js');
+const dataFiles = fs.readdirSync(dataDir).filter(f => f.endsWith('.js') && f !== 'courses.js' && f !== '_status.js');
 const dropped = [];
 const trimmed = [];
 
-files.forEach(f => {
+dataFiles.forEach(f => {
   const full = path.join(dataDir, f);
   const win = {};
   let OC;
@@ -103,6 +111,22 @@ if (fs.existsSync(idxFile)) {
   }
 }
 
+/* ---------- 下架课程的原件（files/<课程id>/）一并移出产物 ---------- */
+const removedFiles = [];
+function removeCourseFiles(id) {
+  /* id 必须是安全的单段目录名，防止 ../ 之类越界 */
+  if (!/^[A-Za-z0-9][\w-]*$/.test(id)) return false;
+  const filesRoot = path.join(outDir, 'files');
+  const target = path.join(filesRoot, id);
+  if (path.dirname(target) !== filesRoot) return false;
+  if (!fs.existsSync(target)) return false;
+  fs.rmSync(target, { recursive: true, force: true });
+  return true;
+}
+Object.keys(STATUS.courses || {}).forEach(id => {
+  if (hiddenCourse(id) && removeCourseFiles(id)) removedFiles.push(id);
+});
+
 /* ---------- 下架课生成一个不含数据的提示页 ---------- */
 function writeStubPage(file, title, reason) {
   const safe = s => String(s == null ? '' : s)
@@ -129,5 +153,6 @@ function writeStubPage(file, title, reason) {
 
 if (dropped.length) console.log('  已下架并移出产物：' + dropped.join('、'));
 if (trimmed.length) console.log('  已剔除下架题目：' + trimmed.join('、'));
-console.log(`✓ 发布裁剪完成（课程 ${files.length} 个，下架 ${dropped.length} 个` +
+if (removedFiles.length) console.log('  已移除下架课程原件：files/' + removedFiles.join('/、files/') + '/');
+console.log(`✓ 发布裁剪完成（课程 ${dataFiles.length} 个，下架 ${dropped.length} 个` +
   (trimmed.length ? '，剔除题目 ' + trimmed.length + ' 门' : '') + '）');
