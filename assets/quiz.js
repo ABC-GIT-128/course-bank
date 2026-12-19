@@ -164,7 +164,7 @@ function buildList(){
 function stats(){
   let ans = 0, ok = 0, total = 0;
   state.list.forEach(q => {
-    if(q.type === 'note') return;            // 待确认条目不计入进度与正确率
+    if(q.type === 'note' || q.type === 'kp') return;   // 待确认 / 知识点 不计入进度与正确率
     total++;
     const r = state.rec[q.id]; if(r){ ans++; if(r.ok) ok++; }
   });
@@ -274,7 +274,7 @@ function syncScopeChange(){
     const s = srcOf({ doc: state.doc });
     if(!s || (state.kind !== 'all' && (s.kind || 'doc') !== state.kind)) state.doc = 'all';
   }
-  if(['choice','fill','term','calc','tf'].indexOf(state.mode) >= 0){
+  if(state.mode !== 'all' && state.mode !== 'wrong' && state.mode !== 'ppt' && state.mode !== 'key'){
     if(!scopedList().some(q => q.type === state.mode)) state.mode = 'all';
   }
   save(); renderSrcBar(); renderChips(); buildList(); renderAll();
@@ -305,7 +305,7 @@ function renderChips(){
 /* ============================ 渲染单题 ============================ */
 function solHTML(q){
   let h = '';
-  if(q.type === 'note'){
+  if(q.type === 'note' || q.type === 'kp'){
     h += rich(q.exp || '');
   } else if(q.type === 'choice'){
     h += '<h5>正确答案</h5><div class="answ">' + 'ABCD'[q.ans] + '. ' + rich(q.opts[q.ans]) + '</div>';
@@ -323,7 +323,7 @@ function solHTML(q){
     } else {
       h += '<div class="kw">' + q.kw.map(g => '<span class="kwt">' + esc(g[0]) + '</span>').join('') + '</div>';
     }
-  } else if(q.type === 'essay' || q.type === 'comp'){
+  } else if(q.type === 'essay' || q.type === 'comp' || q.type === 'big'){
     if(q.ansText) h += '<h5>参考答案</h5><div class="refans">' + rich(q.ansText) + '</div>';
     if(q.points && q.points.length){
       h += '<div class="kw">' + q.points.map(x => '<span class="kwt">' + esc(x) + '</span>').join('') + '</div>';
@@ -388,19 +388,20 @@ function srcLine(q){
 
 function cardHTML(q, i){
   const rec = state.rec[q.id];
-  const isOpen = state.open[q.id] || (rec && !rec.ok);
+  const isOpen = state.open[q.id] || (rec && !rec.ok) || q.type === 'kp';
+  const chLabel = (COURSE.chapterNames && COURSE.chapterNames[q.ch]) || ('第' + q.ch + '章');
   let h = '<article class="card' + (rec ? (rec.ok ? ' is-ok ansd' : ' is-bad ansd') : '') + (isOpen ? ' open' : '') + '" data-id="' + q.id + '">';
   h += '<div class="qmeta"><span class="idx">Q' + (i+1) + '</span>' +
        '<span class="tag ' + TYPE_KEY[q.type] + '">' + TYPE_NAME[q.type] + '</span>' +
-       '<span class="tag ch">第' + esc(q.ch) + '章</span>' +
+       '<span class="tag ch">' + esc(chLabel) + '</span>' +
        (q.src === 'ppt' ? '<span class="tag t-ppt">PPT 专节</span>' : '') +
        (q.src === 'key' ? '<span class="tag t-note">重点</span>' : '') + '</div>';
   h += '<div class="qtext">' + rich(q.q).replace(/＿{3}/g, '<span class="bk"></span>') + '</div>';
   h += srcLine(q);
 
-  if(q.type === 'note'){
-    h += '<div class="notebox"><b>待确认：</b>' + esc(q.why || '这条内容暂不参与判分。') + '</div>';
-    h += '<div class="solbar"><button class="tg" data-act="toggle">提示与解析 <i>▼</i></button></div>';
+  if(q.type === 'note' || q.type === 'kp'){
+    if(q.type === 'note') h += '<div class="notebox"><b>待确认：</b>' + esc(q.why || '这条内容暂不参与判分。') + '</div>';
+    h += '<div class="solbar"><button class="tg" data-act="toggle">' + (q.type === 'kp' ? '知识点内容' : '提示与解析') + ' <i>▼</i></button></div>';
 
 
     h += '<div class="sol' + (isOpen ? ' open' : '') + '">' + solHTML(q) + '</div>';
@@ -448,8 +449,8 @@ function cardHTML(q, i){
     h += '</div>';
   }
 
-  if(q.type === 'term' || q.type === 'essay' || q.type === 'comp'){
-    const selfJudge = (q.type === 'essay' || q.type === 'comp');
+  if(q.type === 'term' || q.type === 'essay' || q.type === 'comp' || q.type === 'big'){
+    const selfJudge = (q.type === 'essay' || q.type === 'comp' || q.type === 'big');
     const hint = selfJudge
       ? '主观题：先把要点写下来，提交后对照参考答案自评'
       : '写出要点即可，系统按关键词自动判分（命中 ' +
@@ -542,7 +543,7 @@ function submit(ev, q, payload){
     const r = judgeTerm(q, payload);
     ok = r.ok; detail = r.hit;
     state.rec[q.id] = {ok, user:payload, detail};
-  } else if(q.type === 'essay' || q.type === 'comp'){
+  } else if(q.type === 'essay' || q.type === 'comp' || q.type === 'big'){
     if(!payload.trim()){ toast(false,'先写点内容再提交哦'); return; }
     state.rec[q.id] = {ok:false, user:payload, pending:true};
     state.open[q.id] = true;
@@ -598,9 +599,10 @@ $('#list').addEventListener('click', e => {
   const q = byId[card.dataset.id];
 
   if(e.target.closest('[data-act="toggle"]')){
-    state.open[q.id] = !state.open[q.id];
-    card.classList.toggle('open', !!state.open[q.id]);
-    card.querySelector('.sol').classList.toggle('open', !!state.open[q.id]);
+    const cur = card.classList.contains('open');
+    state.open[q.id] = !cur;
+    card.classList.toggle('open', !cur);
+    card.querySelector('.sol').classList.toggle('open', !cur);
     return;
   }
   /* 单题重练：只清这一题的记录，其他题不受影响 */
@@ -652,7 +654,7 @@ $('#list').addEventListener('click', e => {
       const vals = [...card.querySelectorAll('.fillinput')].map(el => el.value);
       if(vals.every(v => !v.trim())){ toast(false,'先填一下答案吧'); return; }
       submit(e, q, vals);
-    } else if(q.type === 'term' || q.type === 'essay' || q.type === 'comp'){
+    } else if(q.type === 'term' || q.type === 'essay' || q.type === 'comp' || q.type === 'big'){
       submit(e, q, card.querySelector('textarea').value);
     } else if(q.type === 'calc'){
       submit(e, q, card.querySelector('.numinput').value);
@@ -697,9 +699,10 @@ $('#btnReset').onclick = () => {
 $('#fab').onclick = () => {
   const cards = [...document.querySelectorAll('.card')];
   const y = window.scrollY;
-  const next = cards.find(c => !state.rec[c.dataset.id] && c.getBoundingClientRect().top > 90);
+  const askable = c => { const q = byId[c.dataset.id]; return q && q.type !== 'kp' && q.type !== 'note'; };
+  const next = cards.find(c => askable(c) && !state.rec[c.dataset.id] && c.getBoundingClientRect().top > 90);
   if(next){ next.scrollIntoView({block:'start', behavior:'smooth'}); return; }
-  const un = cards.find(c => !state.rec[c.dataset.id]);
+  const un = cards.find(c => askable(c) && !state.rec[c.dataset.id]);
   if(un){ un.scrollIntoView({block:'start', behavior:'smooth'}); }
   else { toast(true, '全部答完啦'); }
 };

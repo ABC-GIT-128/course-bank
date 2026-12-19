@@ -13,6 +13,7 @@ const errors = [];
 const warns = [];
 const QTypes = require(path.join(__dirname, '..', 'assets', 'qtypes.js'));
 const TYPES = QTypes.ORDER.concat(['note']);   /* note = 待确认卡片，不计分 */
+const KNOWN_HTML = /^(a|div|span|img|script|iframe|svg|style|link|meta|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|section|article|strong|em|u|font|center|code|pre|blockquote|hr|video|audio|source|object|embed|form|input|button|textarea|select|option|label|canvas)$/i;
 
 // 红线：可能泄露个人信息
 const PII = [
@@ -94,11 +95,26 @@ for (const f of files) {
       if (!Array.isArray(q.sol) || !q.sol.length) errors.push(`${tag}: 缺少解题步骤 sol`);
     }
     if (q.type === 'note' && !q.why) errors.push(`${tag}: note 缺少 why 说明`);
+    if (q.type === 'big') {
+      if (!q.ansText || String(q.ansText).length < 8) errors.push(`${tag}: 大题缺少 ansText 参考答案`);
+      if (!Array.isArray(q.points) || !q.points.length) errors.push(`${tag}: 大题缺少 points 得分点`);
+    }
+    if (q.type === 'kp' && (!q.q || String(q.q).trim().length < 2)) errors.push(`${tag}: 知识点缺少标题`);
+    if (q.doc && Array.isArray(c.sources) && c.sources.length && !c.sources.some(s => s.id === q.doc))
+      errors.push(`${tag}: doc「${q.doc}」不在 course.sources 里`);
 
     walk(q, s => {
       PII.forEach(p => {
         if (p.re.test(s)) errors.push(`${tag}: ${p.msg} —— 「${s.slice(0, 40)}」`);
       });
+      /* 富文本只允许 rich() 放行的六个无属性标签；已知 HTML 标签（table/img/span…）出现即报错。
+         数学里的 x<ieee754> 这类尖括号不在此列，不会被误伤 */
+      const reTag = /<\/?([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g;
+      let m;
+      while ((m = reTag.exec(s))) {
+        if (KNOWN_HTML.test(m[1]) && !/^(p|br|b|i|sub|sup)$/i.test(m[1]))
+          errors.push(`${tag}: 不允许的 HTML 标签 <${m[1]}>（仅允许 p/br/b/i/sub/sup）`);
+      }
     });
   });
 }

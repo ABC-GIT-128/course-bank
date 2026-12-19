@@ -86,6 +86,18 @@
       render: 'text',
       auto: false
     },
+    /* 内部题型：只用于课程数据的「大题」板块，不进入投稿提示词 / 导入别名 */
+    big: {
+      name: '大题',
+      chip: '大题',
+      group: '主观题',
+      tag: 't-essay',
+      answer: '按小问写清步骤，提交后对照参考答案自评',
+      judge: 'self',
+      render: 'text',
+      auto: false,
+      internal: true
+    },
     comp: {
       name: '综合设计题',
       chip: '综合',
@@ -106,6 +118,18 @@
       render: 'calc',
       auto: true
     },
+    /* 内部题型：只读知识卡（不计分、不进进度与错题），用于「核心知识点」板块 */
+    kp: {
+      name: '核心知识点',
+      chip: '知识点',
+      group: '知识点',
+      tag: 't-note',
+      answer: '',
+      judge: 'none',
+      render: 'note',
+      auto: false,
+      internal: true
+    },
     /* 待确认：不是可投稿题型，只用于「题型暂不支持」的降级收录，不计分不计进度 */
     note: {
       name: '待确认',
@@ -119,8 +143,8 @@
     }
   };
 
-  /* 展示顺序（筛选栏与模板下拉都按这个顺序） */
-  const ORDER = ['choice', 'fill', 'tf', 'term', 'essay', 'calc', 'comp'];
+  /* 展示顺序（筛选栏与模板下拉都按这个顺序；internal 题型不会进投稿提示词） */
+  const ORDER = ['choice', 'fill', 'tf', 'term', 'essay', 'big', 'calc', 'comp', 'kp'];
 
   const BY_CHIP = {};
   ORDER.forEach(k => { BY_CHIP[TYPES[k].chip] = k; });
@@ -148,7 +172,8 @@
   /* 生成「题型清单」文本，供两份 AI 提示词与投稿模板使用。
    * 提示词不再手写清单，避免注册表加了新题型、提示词还停在旧版本。 */
   function typeListText() {
-    const lines = ORDER.map(k => {
+    const pub = ORDER.filter(k => !TYPES[k].internal);
+    const lines = pub.map(k => {
       const t = TYPES[k];
       return '- 【' + t.chip + '】' + t.name + ' —— 答案：' + t.answer;
     });
@@ -156,7 +181,7 @@
       '【可用题型清单】',
       lines.join('\n'),
       '',
-      '只允许使用上面这 ' + ORDER.length + ' 种题型标记，不要自创标记（不要写【多选】【排序】【连线】【简答】等）。',
+      '只允许使用上面这 ' + pub.length + ' 种题型标记，不要自创标记（不要写【多选】【排序】【连线】【简答】等）。',
       '原文题型不在这份清单里时：不要改写成本库支持的题型，整题跳过，并在末尾【未生成】里写明',
       '「第 N 题（原文是XX题，本库暂不支持）」。'
     ].join('\n');

@@ -44,9 +44,12 @@
   }
 
   /* ---------- 搜索索引 ---------- */
+  const TYPE_LABEL = { choice: '选择', fill: '填空', tf: '判断', term: '名词解释', essay: '简答', big: '大题', calc: '计算', comp: '综合', kp: '知识点', ppt: 'PPT 专节', key: '重点', note: '待确认' };
+  const TYPE_ORDER = ['choice', 'fill', 'tf', 'term', 'essay', 'big', 'calc', 'comp', 'kp', 'ppt', 'key', 'note'];
+
   function courseText(c) {
     const chNames = c.chapters.map(n => '第' + n + '章 ' + (c.chapterNames[n] || '')).join(' ');
-    const tags = Object.keys(c.tags || {}).map(k => ({ ppt: 'PPT 专节', key: '重点', choice: '选择', fill: '填空', term: '名词解释', calc: '计算', note: '待确认' }[k] || '')).join(' ');
+    const tags = Object.keys(c.tags || {}).map(k => TYPE_LABEL[k] || '').join(' ');
     return [c.title, c.subtitle, c.college, c.keywords.join(' '), chNames, tags,
       c.terms.map(t => (c.termLabels[t] || t)).join(' ')].join(' ').toLowerCase();
   }
@@ -87,9 +90,9 @@
     const terms = c.terms.map(t => '<span class="term">' + esc(c.termLabels[t] || t) + '</span>').join('') +
       (c.status === 'archived' ? '<span class="term pill-arc">归档</span>' : '');
     const hid = c.hidden ? '<i class="hiddennote">' + c.hidden + ' 题已下架</i>' : '';
-    const typeLine = ['choice', 'fill', 'term', 'calc']
+    const typeLine = TYPE_ORDER
       .filter(k => c.tags[k])
-      .map(k => ({ choice: '选择', fill: '填空', term: '名词解释', calc: '计算' }[k] + ' ' + c.tags[k]))
+      .map(k => TYPE_LABEL[k] + ' ' + c.tags[k])
       .join(' · ');
     return '<div class="cwrap' + (pinned ? ' is-pinned' : '') + '" data-cid="' + esc(c.id) + '">' +
       '<button class="pinbtn' + (pinned ? ' on' : '') + '" type="button" data-pin="' + esc(c.id) + '"' +

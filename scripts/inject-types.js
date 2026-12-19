@@ -20,6 +20,7 @@ const HAS_PLACE = /\{\{\s*TYPE_LIST\s*\}\}/;
 const PLACE_G = /\{\{\s*TYPE_LIST\s*\}\}/g;
 
 const list = QTypes.typeListText();
+const pubTypes = QTypes.ORDER.filter(k => !QTypes.TYPES[k].internal);
 
 function check() {
   const dirT = path.join(ROOT, 'templates');
@@ -33,7 +34,7 @@ function check() {
     }
   });
   if (bad) process.exit(1);
-  console.log('✓ 题型清单占位符齐全（' + files.length + ' 份提示词，' + QTypes.ORDER.length + ' 种题型）');
+  console.log('✓ 题型清单占位符齐全（' + files.length + ' 份提示词，' + pubTypes.length + ' 种题型）');
 }
 
 function inject(dir) {
@@ -67,7 +68,7 @@ function inject(dir) {
     console.error('✗ templates/ 里没有找到 {{TYPE_LIST}}，提示词可能被改坏了');
     process.exit(1);
   }
-  console.log('✓ 题型清单已注入（' + changed + ' 份，' + QTypes.ORDER.length + ' 种题型）');
+  console.log('✓ 题型清单已注入（' + changed + ' 份，' + pubTypes.length + ' 种题型）');
 }
 
 const arg = process.argv[2];
