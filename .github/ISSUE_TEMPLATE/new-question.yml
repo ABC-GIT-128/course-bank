@@ -17,6 +17,7 @@ body:
       options:
         - 传感器与检测技术（sensor）
         - 数字信号处理（dsp）
+        - 高频电路（gaopin）
         - 其它（请在下一项填写课程 ID）
     validations:
       required: true
